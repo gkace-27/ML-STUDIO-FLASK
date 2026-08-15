@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>{{ '📊 Classification' if task == 'classification' else '📈 Regression' }}</h2>
+
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+{% if stage == 'upload' %}
+  <div class="card-panel">
+    <h5>1. Upload Dataset</h5>
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="action" value="upload">
+      <input type="file" name="dataset" accept=".csv,.xlsx,.xls" class="form-control mb-2" required>
+      <button class="btn btn-primary">Upload</button>
+    </form>
+  </div>
+{% endif %}
+
+{% if stage in ('configure', 'results') %}
+  <div class="card-panel">
+    <h5>Dataset Profile</h5>
+    <div class="row g-2 mb-3">
+      {% for label, key in [('Rows','rows'),('Columns','columns'),('Missing','missing_values'),
+                             ('Duplicates','duplicate_rows'),('Numeric','numeric_features'),('Categorical','categorical_features')] %}
+      <div class="col"><div class="metric-box"><div class="value">{{ '{:,}'.format(summary[key]) }}</div><div class="label">{{ label }}</div></div></div>
+      {% endfor %}
+    </div>
+    <div class="table-responsive">{{ preview_rows | safe }}</div>
+  </div>
+{% endif %}
+
+{% if stage == 'configure' %}
+  <div class="card-panel">
+    <h5>Target & Settings</h5>
+    <form method="post">
+      <input type="hidden" name="action" value="run">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label">Target Column</label>
+          <select name="target_col" class="form-select">
+            {% for c in columns %}<option value="{{ c }}" {% if c == default_target %}selected{% endif %}>{{ c }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Model Strategy</label>
+          <select name="strategy" id="strategy" class="form-select">
+            {% for s in strategies %}<option value="{{ s }}" {% if s == '⚖ Balanced' %}selected{% endif %}>{{ s }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Test Size</label>
+          <select name="test_size" class="form-select">
+            <option value="0.20" selected>0.20</option><option value="0.25">0.25</option><option value="0.30">0.30</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Random Seed</label>
+          <input type="number" name="random_state" value="42" class="form-control">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Primary Metric</label>
+          <select name="primary_metric" class="form-select">
+            {% if task == 'classification' %}
+              <option value="accuracy">accuracy</option><option value="f1">f1</option><option value="roc_auc">roc_auc</option>
+            {% else %}
+              <option value="r2">r2</option><option value="rmse">rmse</option><option value="mae">mae</option>
+            {% endif %}
+          </select>
+        </div>
+        {% if task == 'classification' %}
+        <div class="col-12">
+          <div class="form-check">
+            <input type="checkbox" name="handle_imbalance" class="form-check-input" id="imb">
+            <label class="form-check-label" for="imb">Handle Class Imbalance (SMOTE)</label>
+          </div>
+        </div>
+        {% endif %}
+        <div class="col-12">
+          <label class="form-label">Models to train</label><br>
+          {% for m in model_choices %}
+          <div class="form-check form-check-inline">
+            <input type="checkbox" name="model_names" value="{{ m }}" class="form-check-input"
+                   {% if m in default_models %}checked{% endif %}>
+            <label class="form-check-label">{{ m }}</label>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <button class="btn btn-primary mt-3">🚀 Run AutoML</button>
+    </form>
+    <form method="post" action="{{ url_for('reset_task', task=task) }}" class="mt-2">
+      <button class="btn btn-outline-secondary btn-sm">Upload a different dataset</button>
+    </form>
+  </div>
+{% endif %}
+
+{% if stage == 'results' %}
+  <div class="card-panel">
+    <h5>🏆 Leaderboard</h5>
+    <div class="table-responsive">{{ leaderboard | safe }}</div>
+    <img src="data:image/png;base64,{{ leaderboard_chart }}" class="img-fluid mt-2">
+  </div>
+
+  <div class="card-panel">
+    <h5>Best Model: {{ best_model }}</h5>
+    <div class="row g-2 mb-3">
+      <div class="col"><div class="metric-box"><div class="value">{{ '%.3f'|format(best_res.cv_mean) if best_res.cv_mean is not none else '—' }}</div><div class="label">CV Score</div></div></div>
+      <div class="col"><div class="metric-box"><div class="value">{{ '%.2f'|format(best_res.training_time) }}s</div><div class="label">Training Time</div></div></div>
+      <div class="col"><div class="metric-box"><div class="value">{{ '✓ Yes' if automl.tuning_info and automl.tuning_info.get('tuned') else 'No' }}</div><div class="label">Tuned</div></div></div>
+    </div>
+    <div class="row g-3">
+      {% for name, chart in charts.items() %}
+      <div class="col-md-6"><img src="data:image/png;base64,{{ chart }}" class="img-fluid"></div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card-panel">
+    <h5>Why this model?</h5>
+    <p>
+      <strong>{{ best_model }}</strong> was selected out of {{ valid_count }} models trained, based on
+      cross-validated {{ metric }} score{% if best_res.cv_mean is not none %} ({{ '%.3f'|format(best_res.cv_mean) }} ± {{ '%.3f'|format(best_res.cv_std) }}){% endif %}.
+      Its held-out test {{ metric }} is {{ '%.4f'|format(best_res.metrics[metric]) }}.
+    </p>
+  </div>
+
+  <div class="card-panel">
+    <h5>🔮 Make a Prediction</h5>
+    <form method="post">
+      <input type="hidden" name="action" value="predict">
+      <div class="row g-2">
+        {% for f in predict_fields %}
+        <div class="col-md-4">
+          <label class="form-label">{{ f.name }}</label>
+          {% if f.type == 'number' %}
+            <input type="number" step="any" name="feat_{{ f.name }}" value="{{ f.default }}" class="form-control">
+          {% else %}
+            <select name="feat_{{ f.name }}" class="form-select">
+              {% for o in f.options %}<option value="{{ o }}">{{ o }}</option>{% endfor %}
+            </select>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <button class="btn btn-primary mt-3">Predict</button>
+    </form>
+    {% if prediction %}
+      <div class="alert alert-success mt-3">Prediction: <strong>{{ prediction }}</strong>
+        {% if prediction_confidence %} (confidence: {{ prediction_confidence }}){% endif %}</div>
+    {% elif predict_error %}
+      <div class="alert alert-danger mt-3">Prediction failed: {{ predict_error }}</div>
+    {% endif %}
+  </div>
+
+  <div class="card-panel">
+    <h5>💾 Export</h5>
+    <a href="{{ url_for('download', task=task, kind='model') }}" class="btn btn-outline-light btn-sm me-2">⬇ Model (.joblib)</a>
+    <a href="{{ url_for('download', task=task, kind='metadata') }}" class="btn btn-outline-light btn-sm me-2">⬇ Metadata (.json)</a>
+    <a href="{{ url_for('download', task=task, kind='report') }}" class="btn btn-outline-light btn-sm me-2">⬇ HTML Report</a>
+    <a href="{{ url_for('download', task=task, kind='modelcard') }}" class="btn btn-outline-light btn-sm">⬇ Model Card (.md)</a>
+  </div>
+
+  <form method="post" action="{{ url_for('reset_task', task=task) }}">
+    <button class="btn btn-outline-secondary btn-sm">Start over with a new dataset</button>
+  </form>
+{% endif %}
+{% endblock %}

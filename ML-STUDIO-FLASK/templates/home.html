@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>🚀 AutoML Studio</h1>
+<p class="lead">Automated Machine Learning for Everyone</p>
+<p>Upload a dataset and let AutoML Studio automatically preprocess, train, compare, tune and evaluate machine-learning models.</p>
+
+<div class="row g-3 my-3">
+  <div class="col-3"><div class="metric-box"><div class="value">3</div><div class="label">ML Tasks</div></div></div>
+  <div class="col-3"><div class="metric-box"><div class="value">{{ n_models }}+</div><div class="label">Models</div></div></div>
+  <div class="col-3"><div class="metric-box"><div class="value">Automatic</div><div class="label">Preprocessing</div></div></div>
+  <div class="col-3"><div class="metric-box"><div class="value">Automated</div><div class="label">Evaluation & Tuning</div></div></div>
+</div>
+
+<h3 class="mt-4">Choose a Task</h3>
+<div class="row g-3">
+  <div class="col-md-4"><div class="card-panel"><h5>📊 Classification</h5><p>Predict categorical outcomes.</p>
+    <a href="{{ url_for('classification') }}" class="btn btn-primary btn-sm">Start</a></div></div>
+  <div class="col-md-4"><div class="card-panel"><h5>📈 Regression</h5><p>Predict continuous values.</p>
+    <a href="{{ url_for('regression') }}" class="btn btn-primary btn-sm">Start</a></div></div>
+  <div class="col-md-4"><div class="card-panel"><h5>🔍 Clustering</h5><p>Discover hidden structure.</p>
+    <a href="{{ url_for('clustering') }}" class="btn btn-primary btn-sm">Start</a></div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>🔍 Clustering</h2>
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+{% if stage == 'upload' %}
+  <div class="card-panel">
+    <h5>1. Upload Dataset</h5>
+    <form method="post" enctype="multipart/form-data">
+      <input type="hidden" name="action" value="upload">
+      <input type="file" name="dataset" accept=".csv,.xlsx,.xls" class="form-control mb-2" required>
+      <button class="btn btn-primary">Upload</button>
+    </form>
+  </div>
+{% endif %}
+
+{% if stage in ('configure', 'results') %}
+  <div class="card-panel">
+    <h5>Dataset Profile</h5>
+    <div class="row g-2 mb-3">
+      {% for label, key in [('Rows','rows'),('Columns','columns'),('Numeric','numeric_features'),('Categorical','categorical_features')] %}
+      <div class="col"><div class="metric-box"><div class="value">{{ '{:,}'.format(summary[key]) }}</div><div class="label">{{ label }}</div></div></div>
+      {% endfor %}
+    </div>
+    <div class="table-responsive">{{ preview_rows | safe }}</div>
+  </div>
+{% endif %}
+
+{% if stage == 'configure' %}
+  <div class="card-panel">
+    <h5>Feature Selection & Settings</h5>
+    <form method="post">
+      <input type="hidden" name="action" value="run">
+      <label class="form-label">Features to cluster on</label><br>
+      {% for c in columns %}
+      <div class="form-check form-check-inline">
+        <input type="checkbox" name="feature_cols" value="{{ c }}" class="form-check-input" {% if c in numeric_cols %}checked{% endif %}>
+        <label class="form-check-label">{{ c }}</label>
+      </div>
+      {% endfor %}
+      <div class="row g-3 mt-2">
+        <div class="col-md-4">
+          <label class="form-label">Optional label column (comparison only)</label>
+          <select name="label_col" class="form-select">
+            <option value="None">None</option>
+            {% for c in columns %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Random Seed</label>
+          <input type="number" name="random_state" value="42" class="form-control">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Algorithm</label>
+          <select name="algorithm" id="algorithm" class="form-select" onchange="document.getElementById('dbscanOpts').style.display = this.value==='dbscan' ? 'flex' : 'none'">
+            <option value="kmeans">K-Means (auto-tuned k)</option>
+            <option value="dbscan">DBSCAN</option>
+          </select>
+        </div>
+        <div class="row g-3 mt-1" id="dbscanOpts" style="display:none">
+          <div class="col-md-4">
+            <label class="form-label">eps</label>
+            <input type="number" step="0.1" name="eps" value="0.5" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">min_samples</label>
+            <input type="number" name="min_samples" value="5" class="form-control">
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-primary mt-3">🚀 Run Clustering</button>
+    </form>
+    <form method="post" action="{{ url_for('reset_task', task='clustering') }}" class="mt-2">
+      <button class="btn btn-outline-secondary btn-sm">Upload a different dataset</button>
+    </form>
+  </div>
+{% endif %}
+
+{% if stage == 'results' %}
+  <div class="card-panel">
+    <h5>Results — {{ algo_name }}</h5>
+    <div class="row g-2 mb-3">
+      <div class="col"><div class="metric-box"><div class="value">{{ result.n_clusters }}</div><div class="label">Clusters Found</div></div></div>
+      <div class="col"><div class="metric-box"><div class="value">{{ '%.3f'|format(result.silhouette_score) if result.silhouette_score is not none else '—' }}</div><div class="label">Silhouette Score</div></div></div>
+      {% if algo_name == 'DBSCAN' %}
+      <div class="col"><div class="metric-box"><div class="value">{{ result.n_noise }}</div><div class="label">Noise Points</div></div></div>
+      {% endif %}
+    </div>
+    {% if result.note %}<div class="alert alert-warning">{{ result.note }}</div>{% endif %}
+
+    {% if scan_chart %}<img src="data:image/png;base64,{{ scan_chart }}" class="img-fluid mb-3">{% endif %}
+    <img src="data:image/png;base64,{{ dist_chart }}" class="img-fluid mb-3">
+    {% if pca_chart %}<img src="data:image/png;base64,{{ pca_chart }}" class="img-fluid mb-3">{% endif %}
+
+    {% if label_comparison %}
+      <h6>Cluster vs. Provided Labels</h6>
+      <div class="table-responsive">{{ label_comparison | safe }}</div>
+    {% endif %}
+  </div>
+  <form method="post" action="{{ url_for('reset_task', task='clustering') }}">
+    <button class="btn btn-outline-secondary btn-sm">Start over with a new dataset</button>
+  </form>
+{% endif %}
+{% endblock %}
